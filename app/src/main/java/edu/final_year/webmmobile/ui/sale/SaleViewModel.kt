@@ -1,6 +1,5 @@
 package edu.final_year.webmmobile.ui.sale
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +10,7 @@ import edu.final_year.webmmobile.data.ApiResult
 import edu.final_year.webmmobile.data.remote.dto.CategoryResponse
 import edu.final_year.webmmobile.data.remote.dto.ClientResponse
 import edu.final_year.webmmobile.data.remote.dto.CreateSaleRequest
+import edu.final_year.webmmobile.data.remote.dto.CreditNoteItemRequest
 import edu.final_year.webmmobile.data.remote.dto.PaymentMethod
 import edu.final_year.webmmobile.data.remote.dto.PaymentRequest
 import edu.final_year.webmmobile.data.remote.dto.ProductResponse
@@ -41,15 +41,9 @@ data class SaleUiState(
     val sales: List<SaleResponse> = emptyList(),
     val storeNif: String = "",
     val storeCurrency: String = "",
-    val receiptViewer: ReceiptViewerState = ReceiptViewerState.Idle
+    // The sale currently open in the full-detail receipt viewer, or null when it's closed.
+    val viewingSale: SaleResponse? = null
 )
-
-sealed class ReceiptViewerState {
-    data object Idle : ReceiptViewerState()
-    data object Loading : ReceiptViewerState()
-    data class Loaded(val saleId: String, val file: File, val pages: List<Bitmap>) : ReceiptViewerState()
-    data class Error(val message: String) : ReceiptViewerState()
-}
 
 class SaleViewModel(
     private val saleRepository: SaleRepository,
@@ -75,6 +69,9 @@ class SaleViewModel(
         private set
 
     var creditNoteState by mutableStateOf<FormState>(FormState.Idle)
+        private set
+
+    var discountState by mutableStateOf<FormState>(FormState.Idle)
         private set
 
     init {
@@ -219,27 +216,28 @@ class SaleViewModel(
         }
     }
 
-    fun viewReceipt(saleId: String, cacheDir: File) {
-        uiState = uiState.copy(receiptViewer = ReceiptViewerState.Loading)
-        viewModelScope.launch {
-            when (val result = saleRepository.downloadReceipt(storeId, saleId, cacheDir)) {
-                is ApiResult.Success -> {
-                    val pages = runCatching { renderPdfPages(result.data) }.getOrDefault(emptyList())
-                    uiState = uiState.copy(
-                        receiptViewer = if (pages.isEmpty()) {
-                            ReceiptViewerState.Error("Could not display this receipt")
-                        } else {
-                            ReceiptViewerState.Loaded(saleId, result.data, pages)
-                        }
-                    )
-                }
-                is ApiResult.Error -> uiState = uiState.copy(receiptViewer = ReceiptViewerState.Error(result.message))
-            }
-        }
+    fun viewReceipt(sale: SaleResponse) {
+        uiState = uiState.copy(viewingSale = sale)
     }
 
     fun closeReceiptViewer() {
-        uiState = uiState.copy(receiptViewer = ReceiptViewerState.Idle)
+        uiState = uiState.copy(viewingSale = null)
+    }
+
+    suspend fun downloadReceiptPdf(saleId: String, cacheDir: File): ApiResult<File> =
+        saleRepository.downloadReceipt(storeId, saleId, cacheDir)
+
+    suspend fun downloadCreditNoteReceiptPdf(saleId: String, cacheDir: File): ApiResult<File> =
+        saleRepository.downloadCreditNoteReceipt(storeId, saleId, cacheDir)
+
+    // Keeps every copy of a sale (the list, the open viewer, a just-completed sale) in sync after
+    // an action that mutates it server-side, so the UI never shows a stale version of it.
+    private fun replaceSale(updated: SaleResponse) {
+        uiState = uiState.copy(
+            sales = uiState.sales.map { if (it.id == updated.id) updated else it },
+            viewingSale = if (uiState.viewingSale?.id == updated.id) updated else uiState.viewingSale,
+            completedSale = if (uiState.completedSale?.id == updated.id) updated else uiState.completedSale
+        )
     }
 
     fun cancelObrSubmission(saleId: String, motif: String?) {
@@ -248,7 +246,7 @@ class SaleViewModel(
             when (val result = saleRepository.cancelObrSubmission(storeId, saleId, motif)) {
                 is ApiResult.Success -> {
                     cancelState = FormState.Idle
-                    uiState = uiState.copy(sales = uiState.sales.map { if (it.id == saleId) result.data else it })
+                    replaceSale(result.data)
                 }
                 is ApiResult.Error -> cancelState = FormState.Error(result.message)
             }
@@ -267,7 +265,7 @@ class SaleViewModel(
                 is ApiResult.Success -> {
                     retryState = FormState.Idle
                     retryingSaleId = null
-                    uiState = uiState.copy(sales = uiState.sales.map { if (it.id == saleId) result.data else it })
+                    replaceSale(result.data)
                 }
                 is ApiResult.Error -> {
                     retryState = FormState.Error(result.message)
@@ -281,13 +279,13 @@ class SaleViewModel(
         retryState = FormState.Idle
     }
 
-    fun issueCreditNote(saleId: String, motif: String?) {
+    fun issueCreditNote(saleId: String, motif: String?, items: List<CreditNoteItemRequest>?) {
         creditNoteState = FormState.Loading
         viewModelScope.launch {
-            when (val result = saleRepository.issueCreditNote(storeId, saleId, motif)) {
+            when (val result = saleRepository.issueCreditNote(storeId, saleId, motif, items)) {
                 is ApiResult.Success -> {
                     creditNoteState = FormState.Idle
-                    uiState = uiState.copy(sales = uiState.sales.map { if (it.id == saleId) result.data else it })
+                    replaceSale(result.data)
                 }
                 is ApiResult.Error -> creditNoteState = FormState.Error(result.message)
             }
@@ -296,6 +294,23 @@ class SaleViewModel(
 
     fun resetCreditNoteState() {
         creditNoteState = FormState.Idle
+    }
+
+    fun applyDiscount(saleId: String, percentage: Double, motif: String?) {
+        discountState = FormState.Loading
+        viewModelScope.launch {
+            when (val result = saleRepository.applyDiscount(storeId, saleId, percentage, motif)) {
+                is ApiResult.Success -> {
+                    discountState = FormState.Idle
+                    replaceSale(result.data)
+                }
+                is ApiResult.Error -> discountState = FormState.Error(result.message)
+            }
+        }
+    }
+
+    fun resetDiscountState() {
+        discountState = FormState.Idle
     }
 }
 

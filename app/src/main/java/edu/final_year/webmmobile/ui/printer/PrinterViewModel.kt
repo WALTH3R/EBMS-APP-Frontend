@@ -12,6 +12,7 @@ import edu.final_year.webmmobile.data.printer.PrintJobState
 import edu.final_year.webmmobile.data.printer.PrinterConnectionType
 import edu.final_year.webmmobile.data.printer.PrinterDevice
 import edu.final_year.webmmobile.data.printer.EscPosReceiptRenderer
+import edu.final_year.webmmobile.data.remote.dto.ProFormaResponse
 import edu.final_year.webmmobile.data.remote.dto.SaleResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -133,6 +134,46 @@ class PrinterViewModel(
         viewModelScope.launch {
             val bytes = withContext(Dispatchers.Default) {
                 EscPosReceiptRenderer.renderSaleReceipt(sale, storeName, storeNif, currency)
+            }
+            printState = PrintJobState.Printing
+            val result = bluetoothManager.print(printer.address, bytes)
+            printState = result.fold(
+                onSuccess = { PrintJobState.Success },
+                onFailure = { PrintJobState.Error(it.message ?: "Could not print. Is the printer on and in range?") }
+            )
+        }
+    }
+
+    fun printCreditNoteReceipt(sale: SaleResponse, storeName: String, storeNif: String, currency: String) {
+        val printer = uiState.savedPrinter
+        if (printer == null) {
+            printState = PrintJobState.Error("No printer set up yet. Add one in Settings → Printer Management.")
+            return
+        }
+        printState = PrintJobState.Connecting
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.Default) {
+                EscPosReceiptRenderer.renderCreditNoteReceipt(sale, storeName, storeNif, currency)
+            }
+            printState = PrintJobState.Printing
+            val result = bluetoothManager.print(printer.address, bytes)
+            printState = result.fold(
+                onSuccess = { PrintJobState.Success },
+                onFailure = { PrintJobState.Error(it.message ?: "Could not print. Is the printer on and in range?") }
+            )
+        }
+    }
+
+    fun printProFormaReceipt(proForma: ProFormaResponse, storeName: String, storeNif: String, currency: String) {
+        val printer = uiState.savedPrinter
+        if (printer == null) {
+            printState = PrintJobState.Error("No printer set up yet. Add one in Settings → Printer Management.")
+            return
+        }
+        printState = PrintJobState.Connecting
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.Default) {
+                EscPosReceiptRenderer.renderProFormaReceipt(proForma, storeName, storeNif, currency)
             }
             printState = PrintJobState.Printing
             val result = bluetoothManager.print(printer.address, bytes)

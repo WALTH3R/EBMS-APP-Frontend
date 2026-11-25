@@ -7,12 +7,17 @@ import edu.final_year.webmmobile.data.local.TokenStore
 import edu.final_year.webmmobile.data.printer.BluetoothPrinterManager
 import edu.final_year.webmmobile.data.remote.ApiService
 import edu.final_year.webmmobile.data.remote.NetworkModule
+import edu.final_year.webmmobile.data.repository.AuditLogRepository
 import edu.final_year.webmmobile.data.repository.AuthRepository
 import edu.final_year.webmmobile.data.repository.ClientRepository
 import edu.final_year.webmmobile.data.repository.InventoryRepository
+import edu.final_year.webmmobile.data.repository.ProFormaRepository
+import edu.final_year.webmmobile.data.repository.PurchaseRepository
 import edu.final_year.webmmobile.data.repository.SaleRepository
 import edu.final_year.webmmobile.data.repository.StaffRepository
+import edu.final_year.webmmobile.data.repository.StockMovementRepository
 import edu.final_year.webmmobile.data.repository.StoreRepository
+import edu.final_year.webmmobile.data.repository.SupplierRepository
 
 /**
  * Simple hand-rolled DI container: one instance of each dependency, shared
@@ -36,6 +41,16 @@ class WebmApplication : Application() {
         private set
     lateinit var saleRepository: SaleRepository
         private set
+    lateinit var proFormaRepository: ProFormaRepository
+        private set
+    lateinit var stockMovementRepository: StockMovementRepository
+        private set
+    lateinit var supplierRepository: SupplierRepository
+        private set
+    lateinit var purchaseRepository: PurchaseRepository
+        private set
+    lateinit var auditLogRepository: AuditLogRepository
+        private set
     lateinit var bluetoothPrinterManager: BluetoothPrinterManager
         private set
     lateinit var printerPreferences: PrinterPreferences
@@ -54,6 +69,11 @@ class WebmApplication : Application() {
         clientRepository = ClientRepository(apiService)
         staffRepository = StaffRepository(apiService, staffPinStore)
         saleRepository = SaleRepository(apiService)
+        proFormaRepository = ProFormaRepository(apiService)
+        stockMovementRepository = StockMovementRepository(apiService)
+        supplierRepository = SupplierRepository(apiService)
+        purchaseRepository = PurchaseRepository(apiService)
+        auditLogRepository = AuditLogRepository(apiService)
         bluetoothPrinterManager = BluetoothPrinterManager(this)
         printerPreferences = PrinterPreferences(this)
     }

@@ -20,13 +20,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,9 +83,14 @@ fun StoreDashboardScreen(
     onManageCategories: () -> Unit,
     onManageProducts: () -> Unit,
     onManageClients: () -> Unit,
+    onManageSuppliers: () -> Unit,
     onManageStaff: () -> Unit,
     onMakeSale: () -> Unit,
     onViewReceipts: () -> Unit,
+    onViewProFormas: () -> Unit,
+    onViewStockMovements: () -> Unit,
+    onViewPurchases: () -> Unit,
+    onViewAuditLogs: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenFiscalDetails: () -> Unit
 ) {
@@ -98,12 +107,16 @@ fun StoreDashboardScreen(
             add(DashboardTile("Products", Icons.Filled.Inventory2, enabled = true, onClick = onManageProducts))
             add(DashboardTile("Categories", Icons.Filled.GridView, enabled = true, onClick = onManageCategories))
             add(DashboardTile("Clients", Icons.Filled.Groups, enabled = true, onClick = onManageClients))
+            add(DashboardTile("Suppliers", Icons.Filled.Storefront, enabled = true, onClick = onManageSuppliers))
         }
         add(DashboardTile("Receipts", Icons.AutoMirrored.Filled.ReceiptLong, enabled = true, onClick = onViewReceipts))
+        add(DashboardTile("Pro Formas", Icons.Filled.Description, enabled = true, onClick = onViewProFormas))
         if (activeRole != StaffRole.CASHIER) {
-            add(DashboardTile("Reports", Icons.Filled.BarChart, enabled = false))
+            add(DashboardTile("Stock Movements", Icons.Filled.SwapVert, enabled = true, onClick = onViewStockMovements))
+            add(DashboardTile("Purchases", Icons.Filled.LocalShipping, enabled = true, onClick = onViewPurchases))
         }
         if (activeRole == StaffRole.ADMIN) {
+            add(DashboardTile("Reports", Icons.Filled.BarChart, enabled = true, onClick = onViewAuditLogs))
             add(DashboardTile("Users", Icons.Filled.Badge, enabled = true, onClick = onManageStaff))
         }
     }

@@ -36,7 +36,7 @@ suspend fun <T> safeApiCall(call: suspend () -> Response<T>): ApiResult<T> {
             ApiResult.Error(message, fieldErrors)
         }
     } catch (e: IOException) {
-        ApiResult.Error("Could not reach the server. Check that it's running and reachable.")
+        ApiResult.Error("Server not responding.")
     } catch (e: SerializationException) {
         ApiResult.Error("Got an unexpected response from the server. Please try again.")
     } catch (e: Exception) {

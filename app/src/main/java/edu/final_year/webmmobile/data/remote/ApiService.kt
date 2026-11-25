@@ -1,10 +1,13 @@
 package edu.final_year.webmmobile.data.remote
 
+import edu.final_year.webmmobile.data.remote.dto.AuditAction
+import edu.final_year.webmmobile.data.remote.dto.AuditLogPageResponse
 import edu.final_year.webmmobile.data.remote.dto.CategoryResponse
 import edu.final_year.webmmobile.data.remote.dto.ClientRequest
 import edu.final_year.webmmobile.data.remote.dto.ClientResponse
 import edu.final_year.webmmobile.data.remote.dto.ClientSyncResponse
 import edu.final_year.webmmobile.data.remote.dto.TinCheckResponse
+import edu.final_year.webmmobile.data.remote.dto.ApplyDiscountRequest
 import edu.final_year.webmmobile.data.remote.dto.CancelObrSubmissionRequest
 import edu.final_year.webmmobile.data.remote.dto.IssueCreditNoteRequest
 import edu.final_year.webmmobile.data.remote.dto.CreateCategoryRequest
@@ -16,12 +19,23 @@ import edu.final_year.webmmobile.data.remote.dto.CommuneResponse
 import edu.final_year.webmmobile.data.remote.dto.ProductRequest
 import edu.final_year.webmmobile.data.remote.dto.ProductResponse
 import edu.final_year.webmmobile.data.remote.dto.ProvinceResponse
+import edu.final_year.webmmobile.data.remote.dto.CancelProFormaRequest
+import edu.final_year.webmmobile.data.remote.dto.ConvertProFormaRequest
+import edu.final_year.webmmobile.data.remote.dto.CreateProFormaRequest
+import edu.final_year.webmmobile.data.remote.dto.CreatePurchaseRequest
+import edu.final_year.webmmobile.data.remote.dto.ProFormaResponse
+import edu.final_year.webmmobile.data.remote.dto.PurchaseResponse
 import edu.final_year.webmmobile.data.remote.dto.RefreshRequest
 import edu.final_year.webmmobile.data.remote.dto.SaleResponse
 import edu.final_year.webmmobile.data.remote.dto.SignupRequest
 import edu.final_year.webmmobile.data.remote.dto.StaffRequest
 import edu.final_year.webmmobile.data.remote.dto.StaffResponse
+import edu.final_year.webmmobile.data.remote.dto.StockMovementResponse
+import edu.final_year.webmmobile.data.remote.dto.CreateStockMovementRequest
 import edu.final_year.webmmobile.data.remote.dto.StoreResponse
+import edu.final_year.webmmobile.data.remote.dto.SupplierRequest
+import edu.final_year.webmmobile.data.remote.dto.SupplierResponse
+import edu.final_year.webmmobile.data.remote.dto.SupplierSyncResponse
 import edu.final_year.webmmobile.data.remote.dto.TvaResponse
 import edu.final_year.webmmobile.data.remote.dto.UpdateStoreFiscalDetailsRequest
 import edu.final_year.webmmobile.data.remote.dto.UserResponse
@@ -201,11 +215,119 @@ interface ApiService {
         @Body request: IssueCreditNoteRequest
     ): Response<SaleResponse>
 
+    @POST("api/stores/{storeId}/sales/{saleId}/apply-discount")
+    suspend fun applyDiscount(
+        @Path("storeId") storeId: String,
+        @Path("saleId") saleId: String,
+        @Body request: ApplyDiscountRequest
+    ): Response<SaleResponse>
+
     @Streaming
     @GET("api/stores/{storeId}/sales/{saleId}/receipt")
     suspend fun downloadReceipt(
         @Path("storeId") storeId: String,
         @Path("saleId") saleId: String
     ): Response<ResponseBody>
+
+    @Streaming
+    @GET("api/stores/{storeId}/sales/{saleId}/credit-note-receipt")
+    suspend fun downloadCreditNoteReceipt(
+        @Path("storeId") storeId: String,
+        @Path("saleId") saleId: String
+    ): Response<ResponseBody>
+
+    @POST("api/stores/{storeId}/proformas")
+    suspend fun createProForma(
+        @Path("storeId") storeId: String,
+        @Body request: CreateProFormaRequest
+    ): Response<ProFormaResponse>
+
+    @GET("api/stores/{storeId}/proformas")
+    suspend fun listProFormas(@Path("storeId") storeId: String): Response<List<ProFormaResponse>>
+
+    @GET("api/stores/{storeId}/proformas/{proFormaId}")
+    suspend fun getProForma(
+        @Path("storeId") storeId: String,
+        @Path("proFormaId") proFormaId: String
+    ): Response<ProFormaResponse>
+
+    @POST("api/stores/{storeId}/proformas/{proFormaId}/cancel")
+    suspend fun cancelProForma(
+        @Path("storeId") storeId: String,
+        @Path("proFormaId") proFormaId: String,
+        @Body request: CancelProFormaRequest
+    ): Response<ProFormaResponse>
+
+    @POST("api/stores/{storeId}/proformas/{proFormaId}/convert")
+    suspend fun convertProForma(
+        @Path("storeId") storeId: String,
+        @Path("proFormaId") proFormaId: String,
+        @Body request: ConvertProFormaRequest
+    ): Response<ProFormaResponse>
+
+    @Streaming
+    @GET("api/stores/{storeId}/proformas/{proFormaId}/receipt")
+    suspend fun downloadProFormaReceipt(
+        @Path("storeId") storeId: String,
+        @Path("proFormaId") proFormaId: String
+    ): Response<ResponseBody>
+
+    @POST("api/stores/{storeId}/stock-movements")
+    suspend fun createStockMovement(
+        @Path("storeId") storeId: String,
+        @Body request: CreateStockMovementRequest
+    ): Response<StockMovementResponse>
+
+    @GET("api/stores/{storeId}/stock-movements")
+    suspend fun listStockMovements(@Path("storeId") storeId: String): Response<List<StockMovementResponse>>
+
+    @GET("api/stores/{storeId}/suppliers/tin-check")
+    suspend fun checkSupplierTin(
+        @Path("storeId") storeId: String,
+        @Query("nif") nif: String
+    ): Response<TinCheckResponse>
+
+    @POST("api/stores/{storeId}/suppliers")
+    suspend fun createSupplier(
+        @Path("storeId") storeId: String,
+        @Body request: SupplierRequest
+    ): Response<SupplierResponse>
+
+    @GET("api/stores/{storeId}/suppliers")
+    suspend fun listSuppliers(
+        @Path("storeId") storeId: String,
+        @Query("page") page: Int,
+        @Query("size") size: Int
+    ): Response<SupplierSyncResponse>
+
+    @PATCH("api/stores/{storeId}/suppliers/{supplierId}")
+    suspend fun updateSupplier(
+        @Path("storeId") storeId: String,
+        @Path("supplierId") supplierId: String,
+        @Body patch: JsonObject
+    ): Response<SupplierResponse>
+
+    @DELETE("api/stores/{storeId}/suppliers/{supplierId}")
+    suspend fun deleteSupplier(
+        @Path("storeId") storeId: String,
+        @Path("supplierId") supplierId: String
+    ): Response<Unit>
+
+    @POST("api/stores/{storeId}/purchases")
+    suspend fun createPurchase(
+        @Path("storeId") storeId: String,
+        @Body request: CreatePurchaseRequest
+    ): Response<PurchaseResponse>
+
+    @GET("api/stores/{storeId}/purchases")
+    suspend fun listPurchases(@Path("storeId") storeId: String): Response<List<PurchaseResponse>>
+
+    @GET("api/stores/{storeId}/audit-logs")
+    suspend fun listAuditLogs(
+        @Path("storeId") storeId: String,
+        @Query("action") action: AuditAction?,
+        @Query("page") page: Int,
+        @Query("size") size: Int
+    ): Response<AuditLogPageResponse>
 
 }

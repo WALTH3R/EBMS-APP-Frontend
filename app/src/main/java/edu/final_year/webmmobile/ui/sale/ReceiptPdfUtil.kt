@@ -3,38 +3,12 @@ package edu.final_year.webmmobile.ui.sale
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Color
-import android.graphics.pdf.PdfRenderer
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-
-// Renders at 2x the PDF's own point size so the page stays sharp when zoomed in on a phone screen.
-private const val RENDER_SCALE = 2
-
-suspend fun renderPdfPages(file: File): List<Bitmap> = withContext(Dispatchers.IO) {
-    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-        PdfRenderer(fd).use { renderer ->
-            (0 until renderer.pageCount).map { index ->
-                renderer.openPage(index).use { page ->
-                    val bitmap = Bitmap.createBitmap(
-                        page.width * RENDER_SCALE,
-                        page.height * RENDER_SCALE,
-                        Bitmap.Config.ARGB_8888
-                    )
-                    bitmap.eraseColor(Color.WHITE)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    bitmap
-                }
-            }
-        }
-    }
-}
 
 /**
  * Saves a copy of [file] to the device's public Downloads folder (API 29+, via MediaStore - no

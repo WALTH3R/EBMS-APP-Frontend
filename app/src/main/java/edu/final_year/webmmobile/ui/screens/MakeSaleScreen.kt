@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,7 +79,6 @@ import edu.final_year.webmmobile.ui.components.RoleBadge
 import edu.final_year.webmmobile.ui.components.SearchField
 import edu.final_year.webmmobile.ui.inventory.FormState
 import edu.final_year.webmmobile.ui.printer.PrinterViewModel
-import edu.final_year.webmmobile.ui.sale.ReceiptViewerState
 import edu.final_year.webmmobile.ui.sale.SaleUiState
 import edu.final_year.webmmobile.ui.sale.SaleViewModel
 import edu.final_year.webmmobile.ui.util.formatAmount
@@ -114,8 +112,14 @@ fun MakeSaleScreen(
     val formState = viewModel.formState
     val completedSale = state.completedSale
 
-    if (state.receiptViewer !is ReceiptViewerState.Idle) {
-        ReceiptViewerScreen(state = state.receiptViewer, onClose = viewModel::closeReceiptViewer)
+    if (state.viewingSale != null) {
+        ReceiptViewerScreen(
+            viewModel = viewModel,
+            printerViewModel = printerViewModel,
+            storeName = storeName,
+            onNeedPrinterSetup = onNeedPrinterSetup,
+            onClose = viewModel::closeReceiptViewer
+        )
         return
     }
 
@@ -759,7 +763,6 @@ private fun SaleCompleteStep(
     onNeedPrinterSetup: () -> Unit,
     onDone: () -> Unit
 ) {
-    val context = LocalContext.current
     val printState = printerViewModel.printState
 
     Column(
@@ -847,7 +850,7 @@ private fun SaleCompleteStep(
                 text = "View receipt",
                 enabled = true,
                 modifier = Modifier.weight(1f),
-                onClick = { viewModel.viewReceipt(sale.id, context.cacheDir) }
+                onClick = { viewModel.viewReceipt(sale) }
             )
             OutlinedOnBrand(
                 text = "Print",

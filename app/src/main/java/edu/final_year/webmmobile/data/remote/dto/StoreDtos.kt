@@ -29,6 +29,7 @@ data class StoreResponse(
     val name: String,
     val nif: String,
     val fiscalName: String,
+    val obrUsername: String? = null,
     val communeId: String,
     val communeName: String,
     val provinceId: String,

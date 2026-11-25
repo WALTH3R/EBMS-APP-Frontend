@@ -11,7 +11,9 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import edu.final_year.webmmobile.data.remote.dto.ProFormaResponse
 import edu.final_year.webmmobile.data.remote.dto.SaleResponse
+import edu.final_year.webmmobile.data.remote.dto.appliedDiscount
 import edu.final_year.webmmobile.data.remote.dto.clientDisplayName
 import java.io.ByteArrayOutputStream
 import java.text.DecimalFormat
@@ -122,6 +124,18 @@ object EscPosReceiptRenderer {
                 add(Row.TwoCol("TVA total", money(sale.tvaAmount, currency), size = BODY_SIZE))
             }
             add(Row.TwoCol("TOTAL", money(sale.totalAmount, currency), bold = true, size = TOTAL_SIZE))
+            val discount = sale.appliedDiscount()
+            if (discount != null) {
+                add(Row.TwoCol(discount.productName, "-${money(discount.lineTotal, currency)}", size = BODY_SIZE))
+                add(
+                    Row.TwoCol(
+                        "NET TOTAL",
+                        money(sale.totalAmount - discount.lineTotal, currency),
+                        bold = true,
+                        size = TOTAL_SIZE
+                    )
+                )
+            }
             add(Row.Divider)
             add(Row.TwoCol("Payment (${sale.paymentMethod})", money(sale.paymentAmount, currency), size = BODY_SIZE))
             if (!sale.paymentReference.isNullOrBlank()) add(Row.Plain("Ref: ${sale.paymentReference}", size = SMALL_SIZE))
@@ -138,7 +152,144 @@ object EscPosReceiptRenderer {
                 add(Row.QrCode(sale.obrElectronicSignature))
                 add(Row.Center("Scan to verify", size = SMALL_SIZE))
             }
-            add(Row.Center("Thank you!", bold = true, size = BODY_SIZE))
+            add(Row.Center("Thank you!", bold = true, size = TOTAL_SIZE))
+        }
+
+        val bitmap = drawReceipt(rows, dotsWidth)
+        val out = ByteArrayOutputStream()
+        out.write(ESC_INIT)
+        writeBitmapInBands(out, bitmap, dotsWidth)
+        bitmap.recycle()
+        out.write(LINE_FEEDS)
+        out.write(PARTIAL_CUT)
+        return out.toByteArray()
+    }
+
+    fun renderCreditNoteReceipt(
+        sale: SaleResponse,
+        storeName: String,
+        storeNif: String,
+        currency: String,
+        dotsWidth: Int = DOTS_WIDTH
+    ): ByteArray {
+        val subtotal = sale.obrCreditNoteSubtotal ?: 0.0
+        val tvaAmount = sale.obrCreditNoteTvaAmount ?: 0.0
+        val totalAmount = sale.obrCreditNoteTotalAmount ?: 0.0
+        val tvaGroups = sale.creditNoteItems.groupBy { it.tvaRate }.mapValues { (_, items) -> items.sumOf { it.lineTvaAmount } }
+
+        val rows = buildList {
+            add(Row.Center("FACTURE D'AVOIR", bold = true, size = HEADER_SIZE))
+            add(Row.Center("CREDIT NOTE", bold = true, size = TOTAL_SIZE))
+            add(Row.Spacer)
+            add(Row.Center(storeName.ifBlank { "Receipt" }, bold = true, size = TOTAL_SIZE))
+            if (storeNif.isNotBlank()) add(Row.Center("NIF: $storeNif", size = SMALL_SIZE))
+            add(Row.Spacer)
+            add(Row.Plain("Date: ${formatDate(sale.obrCreditNoteIssuedAt ?: sale.createdAt)}", size = SMALL_SIZE))
+            add(Row.Plain("Client: ${sale.clientDisplayName()}", size = SMALL_SIZE))
+            if (!sale.clientNif.isNullOrBlank()) add(Row.Plain("Client NIF: ${sale.clientNif}", size = SMALL_SIZE))
+            if (!sale.obrInvoiceRegisteredNumber.isNullOrBlank()) {
+                add(Row.Plain("Original invoice #${sale.obrInvoiceRegisteredNumber}", size = SMALL_SIZE))
+            }
+            if (!sale.obrCreditNoteMotif.isNullOrBlank()) add(Row.Plain("Reason: ${sale.obrCreditNoteMotif}", size = SMALL_SIZE))
+            if (currency.isNotBlank()) add(Row.Plain("Currency: $currency", size = SMALL_SIZE))
+            add(Row.Divider)
+            sale.creditNoteItems.forEach { item ->
+                add(Row.Plain(item.productName, size = BODY_SIZE))
+                add(
+                    Row.TwoCol(
+                        "  ${item.quantity} x ${money(item.unitPrice, currency)} (${pct(item.tvaRate)}%)",
+                        money(item.lineTotal, currency),
+                        size = SMALL_SIZE
+                    )
+                )
+            }
+            add(Row.Divider)
+            add(Row.TwoCol("Subtotal", money(subtotal, currency), size = BODY_SIZE))
+            if (tvaGroups.size <= 1) {
+                val rate = tvaGroups.keys.firstOrNull() ?: 0.0
+                add(Row.TwoCol("TVA (${pct(rate)}%)", money(tvaAmount, currency), size = BODY_SIZE))
+            } else {
+                tvaGroups.toSortedMap().forEach { (rate, amount) ->
+                    add(Row.TwoCol("TVA ${pct(rate)}%", money(amount, currency), size = SMALL_SIZE))
+                }
+                add(Row.TwoCol("TVA total", money(tvaAmount, currency), size = BODY_SIZE))
+            }
+            add(Row.TwoCol("TOTAL CREDITED", money(totalAmount, currency), bold = true, size = TOTAL_SIZE))
+            add(Row.Divider)
+            if (!sale.obrCreditNoteRegisteredNumber.isNullOrBlank()) {
+                add(Row.Center("OBR Credit Note #${sale.obrCreditNoteRegisteredNumber}", size = SMALL_SIZE))
+            } else {
+                add(Row.Center("OBR: Registered", size = SMALL_SIZE))
+            }
+            if (!sale.obrCreditNoteElectronicSignature.isNullOrBlank()) {
+                add(Row.Spacer)
+                add(Row.QrCode(sale.obrCreditNoteElectronicSignature))
+                add(Row.Center("Scan to verify", size = SMALL_SIZE))
+            }
+        }
+
+        val bitmap = drawReceipt(rows, dotsWidth)
+        val out = ByteArrayOutputStream()
+        out.write(ESC_INIT)
+        writeBitmapInBands(out, bitmap, dotsWidth)
+        bitmap.recycle()
+        out.write(LINE_FEEDS)
+        out.write(PARTIAL_CUT)
+        return out.toByteArray()
+    }
+
+    fun renderProFormaReceipt(
+        proForma: ProFormaResponse,
+        storeName: String,
+        storeNif: String,
+        currency: String,
+        dotsWidth: Int = DOTS_WIDTH
+    ): ByteArray {
+        val tvaGroups = proForma.items.groupBy { it.tvaRate }.mapValues { (_, items) -> items.sumOf { it.lineTvaAmount } }
+
+        val rows = buildList {
+            add(Row.Center("PRO FORMA / QUOTATION", bold = true, size = HEADER_SIZE))
+            add(Row.Center("NOT A FISCAL INVOICE", bold = true, size = SMALL_SIZE))
+            add(Row.Spacer)
+            add(Row.Center(storeName.ifBlank { "Receipt" }, bold = true, size = TOTAL_SIZE))
+            if (storeNif.isNotBlank()) add(Row.Center("NIF: $storeNif", size = SMALL_SIZE))
+            add(Row.Spacer)
+            add(Row.Plain("No: ${proForma.pfNumber}", size = SMALL_SIZE))
+            add(Row.Plain("Date: ${formatDate(proForma.issueDate)}", size = SMALL_SIZE))
+            add(Row.Plain("Valid until: ${proForma.validUntil}", size = SMALL_SIZE))
+            add(Row.Plain("Client: ${proForma.clientDisplayName()}", size = SMALL_SIZE))
+            if (!proForma.clientNif.isNullOrBlank()) add(Row.Plain("Client NIF: ${proForma.clientNif}", size = SMALL_SIZE))
+            if (currency.isNotBlank()) add(Row.Plain("Currency: $currency", size = SMALL_SIZE))
+            add(Row.Divider)
+            proForma.items.forEach { item ->
+                add(Row.Plain(item.productName, size = BODY_SIZE))
+                add(
+                    Row.TwoCol(
+                        "  ${item.quantity} x ${money(item.unitPrice, currency)} (${pct(item.tvaRate)}%)",
+                        money(item.lineTotal, currency),
+                        size = SMALL_SIZE
+                    )
+                )
+            }
+            add(Row.Divider)
+            add(Row.TwoCol("Subtotal", money(proForma.subtotal, currency), size = BODY_SIZE))
+            if (tvaGroups.size <= 1) {
+                val rate = tvaGroups.keys.firstOrNull() ?: 0.0
+                add(Row.TwoCol("TVA (${pct(rate)}%)", money(proForma.tvaAmount, currency), size = BODY_SIZE))
+            } else {
+                tvaGroups.toSortedMap().forEach { (rate, amount) ->
+                    add(Row.TwoCol("TVA ${pct(rate)}%", money(amount, currency), size = SMALL_SIZE))
+                }
+                add(Row.TwoCol("TVA total", money(proForma.tvaAmount, currency), size = BODY_SIZE))
+            }
+            add(Row.TwoCol("TOTAL", money(proForma.totalAmount, currency), bold = true, size = TOTAL_SIZE))
+            if (!proForma.notes.isNullOrBlank()) {
+                add(Row.Divider)
+                add(Row.Plain("Notes: ${proForma.notes}", size = SMALL_SIZE))
+            }
+            add(Row.Divider)
+            add(Row.Center("This is a quotation, not a receipt.", size = SMALL_SIZE))
+            add(Row.Center("Valid until ${proForma.validUntil}.", size = SMALL_SIZE))
         }
 
         val bitmap = drawReceipt(rows, dotsWidth)

@@ -27,25 +27,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import edu.final_year.webmmobile.data.printer.PrintJobState
 import edu.final_year.webmmobile.data.remote.dto.SaleResponse
 import edu.final_year.webmmobile.data.remote.dto.clientDisplayName
-import edu.final_year.webmmobile.ui.components.ConfirmDeleteDialog
+import edu.final_year.webmmobile.data.remote.dto.matchesSearch
 import edu.final_year.webmmobile.ui.components.EntityListHeader
 import edu.final_year.webmmobile.ui.components.ErrorBanner
-import edu.final_year.webmmobile.ui.components.PosTextField
 import edu.final_year.webmmobile.ui.components.RoleBadge
+import edu.final_year.webmmobile.ui.components.SearchField
 import edu.final_year.webmmobile.ui.components.entityEmptyState
 import edu.final_year.webmmobile.ui.inventory.FormState
 import edu.final_year.webmmobile.ui.printer.PrinterViewModel
-import edu.final_year.webmmobile.ui.sale.ReceiptViewerState
 import edu.final_year.webmmobile.ui.sale.SaleViewModel
 import edu.final_year.webmmobile.ui.util.formatMoney
 import edu.final_year.webmmobile.ui.theme.BrandGreenDark
 import edu.final_year.webmmobile.ui.theme.ErrorBg
-import edu.final_year.webmmobile.ui.theme.ErrorRed
 import edu.final_year.webmmobile.ui.theme.ErrorRedDark
 import edu.final_year.webmmobile.ui.theme.MintIconBg
 import edu.final_year.webmmobile.ui.theme.MintSurface
@@ -59,35 +56,19 @@ fun SalesScreen(
     onBack: () -> Unit,
     onNeedPrinterSetup: () -> Unit
 ) {
-    val context = LocalContext.current
     val state = viewModel.uiState
-    val printState = printerViewModel.printState
-    val cancelState = viewModel.cancelState
-    val creditNoteState = viewModel.creditNoteState
-
-    var cancelTarget by remember { mutableStateOf<SaleResponse?>(null) }
-    var cancelMotif by remember { mutableStateOf("") }
-    var creditNoteTarget by remember { mutableStateOf<SaleResponse?>(null) }
-    var creditNoteMotif by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) { viewModel.loadSales() }
 
-    LaunchedEffect(cancelState) {
-        if (cancelState is FormState.Idle && cancelTarget != null) {
-            cancelTarget = null
-            cancelMotif = ""
-        }
-    }
-
-    LaunchedEffect(creditNoteState) {
-        if (creditNoteState is FormState.Idle && creditNoteTarget != null) {
-            creditNoteTarget = null
-            creditNoteMotif = ""
-        }
-    }
-
-    if (state.receiptViewer !is ReceiptViewerState.Idle) {
-        ReceiptViewerScreen(state = state.receiptViewer, onClose = viewModel::closeReceiptViewer)
+    if (state.viewingSale != null) {
+        ReceiptViewerScreen(
+            viewModel = viewModel,
+            printerViewModel = printerViewModel,
+            storeName = storeName,
+            onNeedPrinterSetup = onNeedPrinterSetup,
+            onClose = viewModel::closeReceiptViewer
+        )
         return
     }
 
@@ -100,9 +81,13 @@ fun SalesScreen(
             title = "Receipts",
             subtitle = "${state.sales.size} sales",
             onBack = onBack
-        )
-
-        PrintStatusBanner(printState, onDismiss = printerViewModel::resetPrintState)
+        ) {
+            SearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Client, NIF, invoice #, item or reference"
+            )
+        }
 
         if (viewModel.retryState is FormState.Error) {
             ErrorBanner(
@@ -119,83 +104,32 @@ fun SalesScreen(
             state.errorMessage != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(state.errorMessage, color = MaterialTheme.colorScheme.error)
             }
-            else -> LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (state.sales.isEmpty()) {
-                    entityEmptyState("No sales yet.")
+            else -> {
+                val filtered = remember(state.sales, query) { state.sales.filter { it.matchesSearch(query) } }
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (filtered.isEmpty()) {
+                        entityEmptyState(if (state.sales.isEmpty()) "No sales yet." else "No sales match your search.")
+                    }
+                    items(filtered, key = { it.id }) { sale ->
+                        SaleCard(
+                            sale = sale,
+                            currency = state.storeCurrency,
+                            onViewReceipt = { viewModel.viewReceipt(sale) },
+                            onRetrySubmission = { viewModel.retrySubmission(sale.id) },
+                            isRetrying = viewModel.retryingSaleId == sale.id && viewModel.retryState is FormState.Loading
+                        )
+                    }
                 }
-                items(state.sales, key = { it.id }) { sale ->
-                    SaleCard(
-                        sale = sale,
-                        currency = state.storeCurrency,
-                        onViewReceipt = { viewModel.viewReceipt(sale.id, context.cacheDir) },
-                        onPrint = {
-                            if (printerViewModel.uiState.savedPrinter == null) {
-                                onNeedPrinterSetup()
-                            } else {
-                                printerViewModel.printReceipt(sale, storeName, state.storeNif, state.storeCurrency)
-                            }
-                        },
-                        onCancelInvoice = { cancelTarget = sale },
-                        onRetrySubmission = { viewModel.retrySubmission(sale.id) },
-                        isRetrying = viewModel.retryingSaleId == sale.id && viewModel.retryState is FormState.Loading,
-                        onIssueCreditNote = { creditNoteTarget = sale }
-                    )
-                }
-            }
-        }
-    }
-
-    val toCancel = cancelTarget
-    if (toCancel != null) {
-        ConfirmDeleteDialog(
-            title = "Cancel this invoice?",
-            message = "This voids invoice ${toCancel.obrInvoiceRegisteredNumber ?: ""} with OBR. The sale stays on record, but it's no longer a valid fiscal invoice.",
-            onDismiss = { if (cancelState !is FormState.Loading) cancelTarget = null },
-            onConfirm = { viewModel.cancelObrSubmission(toCancel.id, cancelMotif.trim()) },
-            confirmText = if (cancelState is FormState.Loading) "Cancelling…" else "Cancel invoice",
-            confirmEnabled = cancelState !is FormState.Loading && cancelMotif.isNotBlank()
-        ) {
-            PosTextField(
-                value = cancelMotif,
-                onValueChange = { cancelMotif = it },
-                label = "Reason",
-                supportingText = "OBR requires a reason to cancel an invoice.",
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (cancelState is FormState.Error) {
-                Text(cancelState.message, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-
-    val toCredit = creditNoteTarget
-    if (toCredit != null) {
-        ConfirmDeleteDialog(
-            title = "Issue a credit note?",
-            message = "This creates a facture d'avoir crediting invoice ${toCredit.obrInvoiceRegisteredNumber ?: ""} in full, as a separate fiscal document submitted to OBR.",
-            onDismiss = { if (creditNoteState !is FormState.Loading) creditNoteTarget = null },
-            onConfirm = { viewModel.issueCreditNote(toCredit.id, creditNoteMotif.trim().takeIf { it.isNotBlank() }) },
-            confirmText = if (creditNoteState is FormState.Loading) "Issuing…" else "Issue credit note",
-            confirmEnabled = creditNoteState !is FormState.Loading
-        ) {
-            PosTextField(
-                value = creditNoteMotif,
-                onValueChange = { creditNoteMotif = it },
-                label = "Reason (optional)",
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (creditNoteState is FormState.Error) {
-                Text(creditNoteState.message, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
 }
 
 @Composable
-private fun PrintStatusBanner(printState: PrintJobState, onDismiss: () -> Unit) {
+internal fun PrintStatusBanner(printState: PrintJobState, onDismiss: () -> Unit) {
     when (printState) {
         is PrintJobState.Connecting, is PrintJobState.Printing -> Row(
             modifier = Modifier
@@ -229,11 +163,8 @@ private fun SaleCard(
     sale: SaleResponse,
     currency: String,
     onViewReceipt: () -> Unit,
-    onPrint: () -> Unit,
-    onCancelInvoice: () -> Unit,
     onRetrySubmission: () -> Unit,
-    isRetrying: Boolean,
-    onIssueCreditNote: () -> Unit
+    isRetrying: Boolean
 ) {
     Column(
         modifier = Modifier
@@ -269,16 +200,9 @@ private fun SaleCard(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onViewReceipt) { Text("View receipt") }
-            TextButton(onClick = onPrint) { Text("Print") }
             if (!sale.obrSubmitted) {
                 TextButton(onClick = onRetrySubmission, enabled = !isRetrying) {
                     Text(if (isRetrying) "Submitting…" else "Retry submission")
-                }
-            }
-            if (sale.obrSubmitted && !sale.obrCancelled) {
-                TextButton(onClick = onCancelInvoice) { Text("Cancel invoice", color = ErrorRed) }
-                if (!sale.obrCreditNoteIssued) {
-                    TextButton(onClick = onIssueCreditNote) { Text("Issue credit note") }
                 }
             }
         }
